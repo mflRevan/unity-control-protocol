@@ -2,9 +2,16 @@ use crate::output;
 use anyhow::anyhow;
 use serde_json::Value;
 use std::fmt;
-use tokio::time::{Duration, timeout};
+use tokio::time::{Duration, Instant, sleep, timeout};
 
 use super::Context;
+use crate::config::LockFile;
+
+/// How long the bridge must stay up, with its main thread pumping, after an edit-mode run before
+/// we conclude that no reload follows. Edit-mode runs reload only when a test queued a recompile;
+/// the runner holds that back until its cleanup, a few updates after the result is reported.
+const EDIT_RUN_QUIET: Duration = Duration::from_secs(1);
+const EDIT_RUN_POLL: Duration = Duration::from_millis(100);
 
 #[derive(Debug)]
 pub struct TestRunFailure {
@@ -111,15 +118,18 @@ pub async fn run(mode: &str, filter: Option<String>, ctx: &Context) -> anyhow::R
     client.close().await;
 
     // The test runner's cleanup reloads the domain right after it reports; the next command
-    // would otherwise connect to a bridge that closes on it. Let it come back first.
-    let _ = crate::bridge_lifecycle::wait_for_bridge(
-        &project,
-        Some(&lock),
-        ctx.timeout.min(60).max(5),
-        ctx.dialog_policy,
-        crate::bridge_lifecycle::WaitMode::RestartOptional,
-    )
-    .await;
+    // would otherwise connect to a bridge that closes on it. Let it come back first. Edit-mode
+    // runs usually reload nothing, so check for that before paying for the full restart wait.
+    if is_play_mode(mode) || !bridge_stayed_up(&project, &lock).await {
+        let _ = crate::bridge_lifecycle::wait_for_bridge(
+            &project,
+            Some(&lock),
+            ctx.timeout.min(60).max(5),
+            ctx.dialog_policy,
+            crate::bridge_lifecycle::WaitMode::RestartOptional,
+        )
+        .await;
+    }
 
     let summary = result
         .get("summary")
@@ -219,6 +229,32 @@ pub async fn run(mode: &str, filter: Option<String>, ctx: &Context) -> anyhow::R
     }
 }
 
+/// Mirrors the bridge's reading of `--mode`: anything that is not play mode runs in edit mode.
+fn is_play_mode(mode: &str) -> bool {
+    matches!(mode.to_ascii_lowercase().as_str(), "play" | "playmode")
+}
+
+/// True when the same bridge instance answered, responsive and not compiling, for the whole quiet
+/// window. Any gap, new token, or compile in progress returns false at once.
+async fn bridge_stayed_up(project: &std::path::Path, lock: &LockFile) -> bool {
+    let started = Instant::now();
+    loop {
+        let same_bridge = crate::discovery::read_lock_file(project)
+            .is_ok_and(|current| current.token == lock.token);
+        if !same_bridge {
+            return false;
+        }
+        match timeout(Duration::from_millis(500), super::probe_bridge(project)).await {
+            Ok(Some(handshake)) if super::main_thread_responsive(&handshake) => {}
+            _ => return false,
+        }
+        if started.elapsed() >= EDIT_RUN_QUIET {
+            return true;
+        }
+        sleep(EDIT_RUN_POLL).await;
+    }
+}
+
 fn format_failure_message(
     total: u64,
     failed: u64,
@@ -262,5 +298,18 @@ fn print_log_summary(result: &Value) {
             .and_then(|v| v.as_str())
             .unwrap_or("?");
         eprintln!("    {count}x [{level}] {sample}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_play_mode;
+
+    #[test]
+    fn only_play_mode_runs_always_wait_for_the_reload() {
+        assert!(is_play_mode("play"));
+        assert!(is_play_mode("PlayMode"));
+        assert!(!is_play_mode("edit"));
+        assert!(!is_play_mode("editmode"));
     }
 }
