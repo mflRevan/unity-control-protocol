@@ -1,4 +1,4 @@
-use crate::bridge_lifecycle::{self, WaitMode, WaitStatus};
+use crate::bridge_lifecycle::{self, BridgeWaitOutcome, WaitMode, WaitStatus};
 use crate::discovery;
 use crate::editor_runtime;
 use crate::output;
@@ -129,18 +129,31 @@ async fn open(ctx: &Context) -> anyhow::Result<()> {
     let previous_lock = discovery::read_lock_file(&project).ok();
     let outcome = editor_runtime::ensure_editor_running(&project, ctx).await?;
 
-    let wait_outcome = bridge_lifecycle::wait_for_bridge(
-        &project,
-        previous_lock.as_ref(),
-        ctx.timeout,
-        ctx.dialog_policy,
-        if previous_lock.is_some() {
-            WaitMode::RestartOptional
-        } else {
-            WaitMode::FirstAvailable
-        },
-    )
-    .await?;
+    let handshake = if outcome.already_running {
+        super::probe_bridge(&project).await
+    } else {
+        None
+    };
+    let wait_outcome = if already_ready(outcome.already_running, handshake.as_ref()) {
+        BridgeWaitOutcome {
+            status: WaitStatus::Available,
+            nudged_editor: false,
+            handled_dialogs: Vec::new(),
+        }
+    } else {
+        bridge_lifecycle::wait_for_bridge(
+            &project,
+            previous_lock.as_ref(),
+            ctx.timeout,
+            ctx.dialog_policy,
+            if previous_lock.is_some() {
+                WaitMode::RestartOptional
+            } else {
+                WaitMode::FirstAvailable
+            },
+        )
+        .await?
+    };
 
     if ctx.json {
         output::print_json(&output::success_json(serde_json::json!({
@@ -168,6 +181,13 @@ async fn open(ctx: &Context) -> anyhow::Result<()> {
         eprintln!("  Dialog: {handled}");
     }
     Ok(())
+}
+
+/// Whether `open` has nothing left to wait for. `RestartOptional` holds out 8 s for a bridge
+/// restart, but opening an editor that is already up triggers none: a bridge that answers from a
+/// main thread that is pumping and not compiling is as ready as it will get.
+fn already_ready(already_running: bool, handshake: Option<&serde_json::Value>) -> bool {
+    already_running && handshake.is_some_and(super::main_thread_responsive)
 }
 
 async fn close(ctx: &Context, force: bool, discard_changes: bool) -> anyhow::Result<()> {
@@ -455,4 +475,28 @@ fn tail_lines(content: &str, lines: usize) -> String {
 
     let collected = content.lines().rev().take(lines).collect::<Vec<_>>();
     collected.into_iter().rev().collect::<Vec<_>>().join("\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::already_ready;
+    use serde_json::json;
+
+    #[test]
+    fn open_skips_the_wait_only_for_a_running_responsive_editor() {
+        let idle = json!({ "mainThreadTickAgeMs": 40, "compiling": false });
+        assert!(already_ready(true, Some(&idle)));
+        assert!(!already_ready(false, Some(&idle)), "a fresh launch must wait");
+    }
+
+    #[test]
+    fn open_still_waits_for_a_busy_or_silent_editor() {
+        let compiling = json!({ "mainThreadTickAgeMs": 40, "compiling": true });
+        let stalled = json!({ "mainThreadTickAgeMs": 60_000, "compiling": false });
+        let never_ticked = json!({ "mainThreadTickAgeMs": -1, "compiling": false });
+        assert!(!already_ready(true, Some(&compiling)));
+        assert!(!already_ready(true, Some(&stalled)));
+        assert!(!already_ready(true, Some(&never_ticked)));
+        assert!(!already_ready(true, None));
+    }
 }
