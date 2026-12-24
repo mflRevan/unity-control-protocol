@@ -6,6 +6,7 @@ const fs = require('fs');
 const path = require('path');
 
 const pkg = require('../package.json');
+const { linkNative } = require('./link-native');
 const version = pkg.version;
 
 const PLATFORM_MAP = {
@@ -39,6 +40,7 @@ if (process.env.UCP_LOCAL_BINARY) {
   }
   fs.copyFileSync(src, dest);
   if (process.platform !== 'win32') fs.chmodSync(dest, 0o755);
+  linkNative(path.join(__dirname, '..'));
   console.log(`Copied local binary from ${src}`);
   process.exit(0);
 }
@@ -60,6 +62,7 @@ download(url, dest, (err) => {
   if (process.platform !== 'win32') {
     fs.chmodSync(dest, 0o755);
   }
+  linkNative(path.join(__dirname, '..'));
   console.log('ucp installed successfully.');
 });
 
