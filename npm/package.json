@@ -14,7 +14,8 @@
     "README.md",
     "bin/",
     "bridge/",
-    "scripts/install.js"
+    "scripts/install.js",
+    "scripts/link-native.js"
   ],
   "scripts": {
     "postinstall": "node scripts/install.js"
