@@ -7,7 +7,7 @@ pub async fn capture(out: String, ctx: &Context) -> anyhow::Result<()> {
     let result = client
         .call(
             "profiler/capture/save",
-            serde_json::json!({ "output": out }),
+            serde_json::json!({ "output": super::caller_relative_path(&out) }),
         )
         .await?;
     client.close().await;

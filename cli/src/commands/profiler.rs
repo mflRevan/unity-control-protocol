@@ -334,7 +334,7 @@ pub async fn run(action: ProfilerAction, ctx: &Context) -> anyhow::Result<()> {
                 render_call(
                     ctx,
                     "profiler/capture/save",
-                    json!({ "output": output }),
+                    json!({ "output": super::caller_relative_path(&output) }),
                     render_capture,
                     "Profiler capture saved",
                 )
@@ -639,7 +639,7 @@ fn config_payload(
         payload["binaryLog"] = json!(binary_log);
     }
     if let Some(output) = output {
-        payload["output"] = json!(output);
+        payload["output"] = json!(super::caller_relative_path(&output));
     }
     if let Some(max_used_memory) = max_used_memory {
         payload["maxUsedMemory"] = json!(max_used_memory);

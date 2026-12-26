@@ -537,6 +537,21 @@ impl std::fmt::Display for TargetArgs {
 }
 
 /// Convert a fixed 3-element `--flag x y z` vector into a JSON array.
+/// An output path the bridge will write, made absolute against the caller's working directory.
+/// The bridge resolves relative paths against the project root, which is where Unity runs, but a
+/// `--out captures/frame.json` typed in a shell means "next to me": a harness that cds into the
+/// repo and names `unity-project-dev/ucp-dev/x.json` got `ucp-dev/unity-project-dev/ucp-dev/x.json`.
+pub fn caller_relative_path(path: &str) -> String {
+    let candidate = std::path::Path::new(path);
+    if candidate.is_absolute() {
+        return path.to_string();
+    }
+    match std::env::current_dir() {
+        Ok(cwd) => cwd.join(candidate).to_string_lossy().replace('\\', "/"),
+        Err(_) => path.to_string(),
+    }
+}
+
 /// Where an image or clip goes when the caller gave no `--output`: `.ucp/captures/` inside the
 /// project, named after the command and the time, so nothing ever lands on stdout by accident.
 pub fn default_capture_path(
@@ -1201,5 +1216,25 @@ pub async fn run(cmd: Command, ctx: Context) -> anyhow::Result<()> {
         Command::Spatial { action } => spatial::run(action, &ctx).await,
         Command::View { action } => view::run(action, &ctx).await,
         Command::Ui { action } => ui::run(action, &ctx).await,
+    }
+}
+
+#[cfg(test)]
+mod output_path_tests {
+    use super::caller_relative_path;
+
+    #[test]
+    fn relative_output_paths_resolve_against_the_callers_directory() {
+        let cwd = std::env::current_dir().unwrap();
+        let resolved = caller_relative_path("captures/frame.json");
+        assert!(std::path::Path::new(&resolved).is_absolute());
+        assert!(resolved.starts_with(&cwd.to_string_lossy().replace('\\', "/")));
+        assert!(resolved.ends_with("captures/frame.json"));
+    }
+
+    #[test]
+    fn absolute_output_paths_are_left_alone() {
+        let absolute = if cfg!(windows) { "C:/tmp/frame.json" } else { "/tmp/frame.json" };
+        assert_eq!(caller_relative_path(absolute), absolute);
     }
 }

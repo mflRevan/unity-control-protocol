@@ -233,7 +233,8 @@ fn settings_json(settings: &RecordSettings, output_path: Option<String>) -> Valu
         "view": settings.view, "maxEdge": settings.max_edge,
         "width": settings.width, "height": settings.height, "fps": settings.fps,
         "format": settings.format, "bitrateKbps": settings.bitrate_kbps,
-        "overwrite": settings.overwrite, "path": output_path,
+        "overwrite": settings.overwrite,
+        "path": output_path.as_deref().map(super::caller_relative_path),
         "slowdown": settings.slowdown,
     })
 }
