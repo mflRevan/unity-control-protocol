@@ -50,6 +50,13 @@ matrix. Measured on Windows 11 against `ucp-dev` on Unity 6000.4.0f1, release bu
   from 8.3 s into 1.4 s in a real (unfocused) editor, where the per-update heuristic alone
   still took the whole grace.
 
+### Fixed
+
+- `ucp open` launches the editor outside its own process tree (through a short-lived
+  intermediary), so a harness timeout or tool kill that takes down ucp's process tree no longer
+  kills the editor mid-import. The QA harness's 30 s cap on `open` did exactly that on Unity
+  6000.7, which is how the new slot first failed.
+
 Thanks to quentinleon for the six measured perf PRs.
 
 ## [0.7.1] - 2026-10-13

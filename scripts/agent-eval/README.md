@@ -106,4 +106,10 @@ the same prompt on both sides:
    output tokens; use it to find the next offender before any agent run.
 
 Results for 0.7.0 -> 0.7.1 are in the changelog.
+11. **A tool timeout kills the whole process tree, editor included.** `qa-playground.ps1` caps
+    `ucp open` at 30 s and kills it with `Process.Kill(true)`; on Unity 6000.7 that took the
+    editor (ucp's child) down mid-import and the slot "failed" with a dead editor and no error
+    in its log. Since 0.7.2 `ucp open` launches the editor through an intermediary so it is never
+    in ucp's tree; when an editor vanishes with exit code 1 and a short log, suspect the caller's
+    kill before Unity.
 
