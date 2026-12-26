@@ -77,7 +77,7 @@ Some parts of the repository are foundational and should stay aligned:
 - `version.json` is the source of truth for release and protocol metadata.
 - `scripts/sync-version.mjs` exists to propagate that metadata consistently.
 - `scripts/validate-release.ps1` is the shared validation entrypoint for local release preflight and GitHub Actions gating.
-- `scripts/unity-version-matrix.ps1` is the canonical Unity compatibility harness for Unity 6 slot coverage (`6000.0` through `6000.6`) with explicit fallback and skip reporting.
+- `scripts/unity-version-matrix.ps1` is the canonical Unity compatibility harness for Unity 6 slot coverage (`6000.0` through `6000.7`) with explicit fallback and skip reporting.
 - `skills/*/SKILL.md` is the hand-written ground truth for every agent skill: the omni skill plus one
   focused skill per command surface. `scripts/sync-skills.mjs` validates their Agent Skills
   frontmatter, stamps `metadata.version`, mirrors the surface skills into the `ucp-surfaces`
@@ -329,9 +329,9 @@ Push-Location website; npm run sync-content && npm run lint && npm run build; Po
 # Single-version QA against the dev project (runs all 52 bridge exercise steps)
 .\scripts\qa-playground.ps1 -Project unity-project-dev\ucp-dev -TimeoutSeconds 180
 
-# Full Unity compatibility matrix (6000.0 through 6000.6)
+# Full Unity compatibility matrix (6000.0 through 6000.7)
 .\scripts\unity-version-matrix.ps1 -Project 'unity-project-dev\ucp-dev' `
-    -RequestedSlots @('6000.0','6000.1','6000.2','6000.3','6000.4','6000.5','6000.6') `
+    -RequestedSlots @('6000.0','6000.1','6000.2','6000.3','6000.4','6000.5','6000.6','6000.7') `
     -TimeoutSeconds 180 -Run
 
 # Shared preflight entrypoint (runs cargo test + version check + website build)
@@ -434,7 +434,7 @@ Unrecognized dialogs fall through to a generic button preference list that inclu
 1. **Run local Unity matrix** (pre-release, local only — requires Unity installs):
    ```powershell
    .\scripts\unity-version-matrix.ps1 -Project 'unity-project-dev\ucp-dev' `
-       -RequestedSlots @('6000.0','6000.1','6000.2','6000.3','6000.4','6000.5','6000.6') `
+       -RequestedSlots @('6000.0','6000.1','6000.2','6000.3','6000.4','6000.5','6000.6','6000.7') `
        -TimeoutSeconds 180 -Run
    ```
 2. **Bump version**: edit `version.json`, then run `node scripts/sync-version.mjs <new-version>` to propagate to Cargo.toml, npm/package.json, Unity package.json, docs, and skill metadata.

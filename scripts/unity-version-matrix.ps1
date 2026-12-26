@@ -1,6 +1,6 @@
 param(
     [string]$Project = "unity-project-dev\ucp-dev",
-    [string[]]$RequestedSlots = @("6000.0", "6000.1", "6000.2", "6000.3", "6000.4", "6000.5", "6000.6"),
+    [string[]]$RequestedSlots = @("6000.0", "6000.1", "6000.2", "6000.3", "6000.4", "6000.5", "6000.6", "6000.7"),
     [int]$TimeoutSeconds = 180,
     [switch]$Run,
     # Validate each version by running the editmode test assembly in batchmode (compile + unit

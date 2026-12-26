@@ -260,7 +260,7 @@ Per-session tokens in a lock file gate the socket; nothing listens outside local
 
 | | |
 | --- | --- |
-| Unity | 2021.3 LTS and newer. Release validation runs the full command surface on Unity 6000.0 through 6000.5. UI Toolkit commands need Unity 6. |
+| Unity | 2021.3 LTS and newer. Release validation runs the full command surface on Unity 6000.0 through 6000.7. UI Toolkit commands need Unity 6. |
 | CLI | Windows x64, macOS x64 and Apple Silicon, Linux x64 |
 | Node | 16+ for the npm install only |
 
