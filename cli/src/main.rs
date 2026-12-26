@@ -208,7 +208,12 @@ async fn async_main() -> anyhow::Result<()> {
         },
     };
 
-    if !ctx.json && !matches!(cli.command, commands::Command::Doctor) {
+    if !ctx.json
+        && !matches!(
+            cli.command,
+            commands::Command::Doctor | commands::Command::SpawnDetached { .. }
+        )
+    {
         release_check::maybe_print_update_notice().await;
     }
 
@@ -306,6 +311,30 @@ fn explain_request_timeout(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn hidden_launcher_passes_editor_arguments_through() {
+        let cli = Cli::try_parse_from([
+            "ucp",
+            "__spawn-detached",
+            "D:/Unity/Editor/Unity.exe",
+            "-projectPath",
+            "C:/proj",
+            "-logFile",
+            "C:/proj/.ucp/logs/editor.log",
+        ])
+        .expect("hyphenated editor arguments must parse as trailing values");
+        match cli.command {
+            commands::Command::SpawnDetached { program, args } => {
+                assert_eq!(program, "D:/Unity/Editor/Unity.exe");
+                assert_eq!(
+                    args,
+                    vec!["-projectPath", "C:/proj", "-logFile", "C:/proj/.ucp/logs/editor.log"]
+                );
+            }
+            _ => panic!("parsed as the wrong command"),
+        }
+    }
+
     use super::*;
 
     #[test]

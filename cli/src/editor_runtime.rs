@@ -247,37 +247,20 @@ pub async fn start_editor(
         ));
     }
 
-    let mut command = Command::new(&unity_path);
-    command
-        .arg("-projectPath")
-        .arg(project)
-        .arg("-logFile")
-        .arg(&log_path)
-        // The editor must not inherit our standard handles: Unity 6000.6 prints its compiler
-        // pre-warm lines to stdout before -logFile takes over, which would land inside the
-        // JSON a caller is parsing, and an inherited stdin can keep a pipe open forever.
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null());
-
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-
-        const DETACHED_PROCESS: u32 = 0x0000_0008;
-        const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
-        command.creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP);
-        stop_inheriting_std_handles();
-    }
-
-    let child = command.spawn().map_err(|error| {
+    let editor_args = [
+        std::ffi::OsString::from("-projectPath"),
+        project.as_os_str().to_os_string(),
+        std::ffi::OsString::from("-logFile"),
+        log_path.as_os_str().to_os_string(),
+    ];
+    let launched_pid = launch_detached(&unity_path, &editor_args).map_err(|error| {
         anyhow::anyhow!(
             "Failed to launch Unity editor {}: {error}",
             unity_path.display()
         )
     })?;
 
-    let mut pid = Some(child.id());
+    let mut pid = Some(launched_pid);
     let wait_deadline = Instant::now() + Duration::from_secs(ctx.timeout.max(15).min(45));
     while Instant::now() < wait_deadline {
         if let Some(actual_pid) = discovery::unity_editor_pid_for_project(project) {
@@ -345,6 +328,76 @@ pub fn effective_editor_log_path(project: &Path) -> Option<PathBuf> {
 /// for hours after ucp exits, and `ucp open | grep ...` or a script line like `ucp scene list |
 /// head` never sees end-of-file. Clearing the inherit flag on our own standard handles keeps
 /// them usable here while leaving the editor with nothing but the NUL handles it was given.
+/// Starts `program` so that it is not a descendant of this process: ucp re-executes itself with
+/// the hidden `__spawn-detached` subcommand, that short-lived process spawns the editor and exits,
+/// and the editor is left with a parent that no longer exists. Harnesses that time a command out
+/// kill its whole process tree (`Process.Kill(true)`, `taskkill /T`, a Bash tool's timeout), and
+/// with the editor as ucp's direct child that killed Unity mid-import.
+fn launch_detached(program: &Path, args: &[std::ffi::OsString]) -> anyhow::Result<u32> {
+    let me = std::env::current_exe()?;
+    let mut command = Command::new(me);
+    command
+        .arg("__spawn-detached")
+        .arg(program)
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+    let output = command.output()?;
+    if !output.status.success() {
+        anyhow::bail!(
+            "{}",
+            String::from_utf8_lossy(&output.stderr).trim().to_string()
+        );
+    }
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    stdout
+        .trim()
+        .parse::<u32>()
+        .map_err(|_| anyhow::anyhow!("launcher returned no pid (got {stdout:?})"))
+}
+
+/// The `__spawn-detached` subcommand: spawn `program` detached, print its pid, exit.
+pub fn spawn_detached_child(program: &str, args: &[String]) -> anyhow::Result<()> {
+    let mut command = Command::new(program);
+    command
+        .args(args)
+        // The editor must not inherit our standard handles: Unity 6000.6 prints its compiler
+        // pre-warm lines to stdout before -logFile takes over, which would land inside the
+        // JSON a caller is parsing, and an inherited stdin can keep a pipe open forever.
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+
+        const DETACHED_PROCESS: u32 = 0x0000_0008;
+        const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
+        command.creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP);
+        stop_inheriting_std_handles();
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        // Its own session and process group: a group-wide signal to ucp's shell never reaches it.
+        command.process_group(0);
+    }
+
+    let child = command
+        .spawn()
+        .map_err(|error| anyhow::anyhow!("Failed to start {program}: {error}"))?;
+    println!("{}", child.id());
+    Ok(())
+}
+
 #[cfg(windows)]
 fn stop_inheriting_std_handles() {
     use std::os::windows::io::AsRawHandle;

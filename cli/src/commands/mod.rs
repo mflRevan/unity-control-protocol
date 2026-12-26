@@ -182,6 +182,17 @@ impl UnityLifecyclePolicy {
 
 #[derive(Subcommand)]
 pub enum Command {
+    /// Internal: start a program outside this process tree and print its pid. `open` launches
+    /// the editor through it so that killing ucp (a harness timeout, Ctrl+C on a pipeline) never
+    /// kills the editor.
+    #[command(name = "__spawn-detached", hide = true)]
+    SpawnDetached {
+        /// Program to start
+        program: String,
+        /// Its arguments, passed through untouched
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
     /// Install the UCP bridge package into a Unity project
     Install {
         /// Path to Unity project (defaults to current directory)
@@ -1104,6 +1115,9 @@ pub async fn run(cmd: Command, ctx: Context) -> anyhow::Result<()> {
         }
         Command::Uninstall => install::uninstall(&ctx).await,
         Command::Doctor => doctor::run(&ctx).await,
+        Command::SpawnDetached { program, args } => {
+            editor_runtime::spawn_detached_child(&program, &args)
+        }
         Command::Connect => connect::run(&ctx).await,
         Command::Editor { action } => editor::run(action, &ctx).await,
         Command::Bridge { action } => bridge::run(action, &ctx).await,
