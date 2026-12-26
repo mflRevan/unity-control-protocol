@@ -52,6 +52,13 @@ matrix. Measured on Windows 11 against `ucp-dev` on Unity 6000.4.0f1, release bu
 
 ### Fixed
 
+- The CLI no longer presses "Skip Transcoding" (or any lone abort button) on Unity's progress
+  windows: only "Hold on..." was recognised as one, so during startup waits the older
+  "Compiling Scripts" / "Reloading Domain" / "Importing" windows were answered like dialogs and
+  their in-flight work aborted.
+- `frame capture --out`, `profiler capture save --output`, and `record --output` resolve a
+  relative path against the caller's directory instead of the project root, like `screenshot`
+  and `view` already did.
 - `ucp open` launches the editor outside its own process tree (through a short-lived
   intermediary), so a harness timeout or tool kill that takes down ucp's process tree no longer
   kills the editor mid-import. The QA harness's 30 s cap on `open` did exactly that on Unity

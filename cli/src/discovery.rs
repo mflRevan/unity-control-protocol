@@ -370,7 +370,23 @@ fn preferred_dialog_button_label(
 /// button aborts that work. Both the stall check and the startup policy must leave it alone.
 fn is_progress_window(title: &str) -> bool {
     let normalized = normalize_dialog_label(title);
-    normalized.starts_with("holdon") || normalized.starts_with("progress")
+    // "Hold on..." (6000.6+) and the older per-task titles; all of them carry only an abort
+    // button ("Skip Transcoding", "Cancel") that must never be pressed on the editor's behalf.
+    normalized.starts_with("holdon")
+        || normalized.starts_with("progress")
+        || normalized.starts_with("compilingscripts")
+        || normalized.starts_with("reloadingdomain")
+        || normalized.starts_with("importing")
+        || normalized.starts_with("refreshing")
+}
+
+/// A window whose only buttons abort work in flight is a progress window whatever its title.
+fn only_abort_buttons(labels: &[String]) -> bool {
+    !labels.is_empty()
+        && labels.iter().all(|label| {
+            let normalized = normalize_dialog_label(label);
+            normalized == "skiptranscoding" || normalized == "cancel" || normalized == "abort"
+        })
 }
 
 fn known_dialog_button_label(
@@ -387,7 +403,7 @@ fn dialog_button_label(
     policy: config::StartupDialogPolicy,
     allow_generic: bool,
 ) -> Option<String> {
-    if is_progress_window(title) {
+    if is_progress_window(title) || only_abort_buttons(labels) {
         return None;
     }
     let normalized_title = normalize_dialog_label(title);
@@ -1164,6 +1180,37 @@ mod tests {
         assert_eq!(
             preferred_dialog_button_label("", &labels, StartupDialogPolicy::Recover),
             Some("Continue".to_string())
+        );
+    }
+
+    #[test]
+    fn progress_windows_are_never_answered() {
+        let skip = vec!["Skip Transcoding".to_string()];
+        for title in [
+            "Hold on...",
+            "Compiling Scripts",
+            "Reloading Domain",
+            "Importing Assets",
+            "Importing (1 of 20)",
+        ] {
+            assert_eq!(
+                preferred_dialog_button_label(title, &skip, StartupDialogPolicy::Ignore),
+                None,
+                "{title} is a progress window"
+            );
+        }
+        // Whatever the title, a window offering only an abort button is one too.
+        assert_eq!(
+            preferred_dialog_button_label("Something new", &skip, StartupDialogPolicy::Auto),
+            None
+        );
+        assert_eq!(
+            preferred_dialog_button_label(
+                "Something new",
+                &["Cancel".to_string()],
+                StartupDialogPolicy::Ignore
+            ),
+            None
         );
     }
 
