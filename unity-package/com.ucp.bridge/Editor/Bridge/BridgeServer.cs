@@ -59,9 +59,21 @@ namespace UCP.Bridge
         // bounded grace so a request that produced no compile cannot wedge the flag.
         private static long s_compileRequestedTicks;
         private const long CompileRequestGraceTicks = TimeSpan.TicksPerSecond * 10;
+        // Unity picks a requested compile up within a few updates. Once the editor has pumped this
+        // many updates over at least this long, neither compiling nor importing, the request found
+        // nothing to compile; holding the flag for the full grace stalled the next command by 10 s.
+        // Both conditions are needed: updates alone pass in milliseconds on a fast loop, and time
+        // alone passes during a single blocking operation.
+        private const int CompileRequestIdlePumps = 10;
+        private const long CompileRequestIdleTicks = TimeSpan.TicksPerSecond;
+        // Main thread only.
+        private static int s_idlePumpsSinceRequest;
+        private static long s_firstIdlePumpTicks;
 
         internal static void NoteCompileRequested()
         {
+            s_idlePumpsSinceRequest = 0;
+            s_firstIdlePumpTicks = 0;
             System.Threading.Volatile.Write(ref s_compileRequestedTicks, DateTime.UtcNow.Ticks);
             System.Threading.Volatile.Write(ref s_compiling, 1);
         }
@@ -84,6 +96,14 @@ namespace UCP.Bridge
             }
         }
 
+        /// <summary>Whether a requested compile that Unity has not started is still expected to start.</summary>
+        internal static bool CompileRequestStillPending(long now, long requested, int idlePumps, long firstIdlePump)
+        {
+            if (now - requested >= CompileRequestGraceTicks)
+                return false;
+            return idlePumps < CompileRequestIdlePumps || now - firstIdlePump < CompileRequestIdleTicks;
+        }
+
         private static bool SampleCompiling()
         {
             if (EditorApplication.isCompiling)
@@ -93,11 +113,17 @@ namespace UCP.Bridge
                 return true;
             }
             if (EditorApplication.isUpdating)
+            {
+                s_idlePumpsSinceRequest = 0;
                 return true;
+            }
             var requested = System.Threading.Volatile.Read(ref s_compileRequestedTicks);
             if (requested == 0)
                 return false;
-            if (DateTime.UtcNow.Ticks - requested < CompileRequestGraceTicks)
+            var now = DateTime.UtcNow.Ticks;
+            if (s_idlePumpsSinceRequest++ == 0)
+                s_firstIdlePumpTicks = now;
+            if (CompileRequestStillPending(now, requested, s_idlePumpsSinceRequest, s_firstIdlePumpTicks))
                 return true;
             System.Threading.Volatile.Write(ref s_compileRequestedTicks, 0);
             return false;
