@@ -1,4 +1,4 @@
-# Unity Control Protocol (UCP) 0.7.1
+# Unity Control Protocol (UCP) 0.7.2
 
 A Rust CLI and an in-editor bridge that expose the Unity Editor as commands: scenes, objects, assets, materials, prefabs, UI Toolkit, play mode, tests, profiler, builds, screenshots and video. Built for humans and AI agents.
 
@@ -146,7 +146,7 @@ This checks that the CLI is installed, the bridge package is present, and Unity 
 
 ### System Requirements
 
-- **Unity** - 2021.3 LTS or newer (tested up to Unity 6)
+- **Unity** - 2021.3 LTS or newer (release-validated on Unity 6000.0 through 6000.7)
 - **Node.js** - 16+ (for npm installation only)
 - **OS** - Windows 10+, macOS 12+, or Linux (x64)
 
@@ -383,7 +383,7 @@ ucp --unity "C:/Program Files/Unity/Hub/Editor/6000.3.1f1/Editor/Unity.exe" conn
 [OK] Connected to Unity bridge
   | Unity 6000.3.1f1
   | Project: MyProject
-  | Protocol: 0.7.1
+  | Protocol: 0.7.2
 ```
 
 By default, `ucp connect` auto-updates stale tracked bridge refs before launching Unity. To warn without mutating the project, use `--bridge-update-policy warn`.
@@ -2741,7 +2741,7 @@ Capture, inspect, and summarize Unity Profiler data through the bridge.
 - Frame ids can churn quickly in a live buffer. For `timeline`, `hierarchy`, `callstacks`, and narrow `summary` queries, prefer grabbing a fresh frame id from `ucp profiler frames list` or `ucp profiler frames show` immediately before the follow-up command.
 - Callstacks may legitimately come back empty for samples that do not carry stack data. Enabling allocation callstacks increases overhead and is most useful when you are specifically hunting allocations.
 - `ucp profile --seconds N` is the quick "did this optimization help?" path. It clears stale frames, profiles for the requested window, stops, and reports average CPU/GPU/FPS plus top markers from the buffered frames.
-- `ucp frame capture --out frame.json` writes the same structured capture payload used by `ucp profiler capture save`, giving agents a durable frame dump without opening the Profiler window. Unity does not expose every Frame Debugger event through public APIs, so the export focuses on profiler frame/timeline/hierarchy data and reports warnings when frame data is unavailable.
+- `ucp frame capture --out frame.json` writes the same structured capture payload used by `ucp profiler capture save`, giving agents a durable frame dump without opening the Profiler window. Unity does not expose every Frame Debugger event through public APIs, so the export focuses on profiler frame/timeline/hierarchy data and reports warnings when frame data is unavailable. A relative `--out` (or `--output`) is resolved from your shell's working directory, not the project root, the same as `screenshot` and `view`.
 
 ### Example edit-mode workflow
 
@@ -3000,7 +3000,7 @@ ucp settings player
 [OK] PlayerSettings
   Company: DefaultCompany
   Product: Flux
-  Version: 0.7.1
+  Version: 0.7.2
   Defines: UNITY_POST_PROCESSING, ODIN_INSPECTOR
 ```
 

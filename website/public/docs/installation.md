@@ -87,6 +87,6 @@ This checks that the CLI is installed, the bridge package is present, and Unity 
 
 ## System Requirements
 
-- **Unity** - 2021.3 LTS or newer (tested up to Unity 6)
+- **Unity** - 2021.3 LTS or newer (release-validated on Unity 6000.0 through 6000.7)
 - **Node.js** - 16+ (for npm installation only)
 - **OS** - Windows 10+, macOS 12+, or Linux (x64)
