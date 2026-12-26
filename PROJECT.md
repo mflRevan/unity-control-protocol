@@ -58,6 +58,12 @@ The editor launch policy is part of the same contract. One CLI invocation launch
 
 That separation is a core operability contract for autonomous Unity work: edits may stay unsaved by default, but disruptive transitions must never surprise the user with an unmanaged modal.
 
+The editor is launched outside ucp's own process tree: `open` re-executes ucp with the hidden
+`__spawn-detached` subcommand, which spawns Unity and exits, so the editor's parent is gone
+before `open` returns. A harness timeout or tool kill that takes down ucp's tree (`Process.Kill(true)`,
+`taskkill /T`, a Bash tool's timeout) therefore never kills the editor; the launched pid is still
+recorded in `.ucp/editor-session.json` and attributed to ucp.
+
 ## Repository Shape
 
 The current repository has a clear top-level split:
