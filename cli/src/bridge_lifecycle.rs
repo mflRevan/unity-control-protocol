@@ -8,6 +8,16 @@ use crate::discovery;
 use crate::output;
 use serde::Deserialize;
 
+/// How often the wait loops look at the bridge. A look is a lock-file read plus a loopback
+/// handshake, so it can be frequent; the caller otherwise sits out the rest of the interval after
+/// the editor is already back.
+const BRIDGE_POLL: Duration = Duration::from_millis(250);
+const SETTLE_POLL: Duration = Duration::from_millis(100);
+/// How often the wait loops scan the machine's process list (editor liveness, startup dialogs).
+/// Unlike a bridge look this reads every process's command line, so it keeps the old cadence.
+const BRIDGE_PROCESS_SCAN: Duration = Duration::from_secs(2);
+const SETTLE_PROCESS_SCAN: Duration = Duration::from_millis(500);
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WaitMode {
     FirstAvailable,
@@ -69,9 +79,10 @@ pub async fn wait_for_bridge(
     let mut bridge_went_down = false;
     let mut nudged_editor = discovery::focus_unity_editor(project).unwrap_or(false);
     let mut last_nudge = start;
+    let mut last_process_scan = start;
     let mut handled_dialogs = Vec::new();
 
-    tokio::time::sleep(Duration::from_secs(2)).await;
+    tokio::time::sleep(BRIDGE_POLL).await;
 
     loop {
         if start.elapsed().as_secs() > max_wait {
@@ -145,10 +156,13 @@ pub async fn wait_for_bridge(
             }
         }
 
-        if let Ok(newly_handled) = discovery::handle_unity_startup_dialogs(project, dialog_policy) {
-            for handled in newly_handled {
-                if !handled_dialogs.contains(&handled) {
-                    handled_dialogs.push(handled);
+        if last_process_scan.elapsed() >= BRIDGE_PROCESS_SCAN {
+            last_process_scan = Instant::now();
+            if let Ok(newly_handled) = discovery::handle_unity_startup_dialogs(project, dialog_policy) {
+                for handled in newly_handled {
+                    if !handled_dialogs.contains(&handled) {
+                        handled_dialogs.push(handled);
+                    }
                 }
             }
         }
@@ -159,7 +173,7 @@ pub async fn wait_for_bridge(
             last_nudge = Instant::now();
         }
 
-        tokio::time::sleep(Duration::from_secs(2)).await;
+        tokio::time::sleep(BRIDGE_POLL).await;
     }
 }
 
@@ -196,7 +210,6 @@ pub async fn wait_for_editor_settle(
 
     let max_wait = timeout_secs.max(5);
     let stable_after = Duration::from_millis(750);
-    let poll_interval = Duration::from_millis(500);
     let start = Instant::now();
     let previous_token = previous_lock.map(|lock| lock.token.as_str());
     let mut bridge_went_down = false;
@@ -204,16 +217,22 @@ pub async fn wait_for_editor_settle(
     let mut last_nudge = start;
     let mut handled_dialogs = Vec::new();
     let mut stable_since: Option<Instant> = None;
+    // The entry check above already scanned once.
+    let mut last_process_scan = start;
 
     loop {
         if start.elapsed().as_secs() > max_wait {
             anyhow::bail!("Unity editor did not settle after waiting {max_wait}s");
         }
 
-        if !discovery::is_unity_editor_running_for_project(project) {
-            return Ok(EditorSettleOutcome {
-                status: EditorSettleStatus::EditorNotRunning,
-            });
+        let scan_processes = last_process_scan.elapsed() >= SETTLE_PROCESS_SCAN;
+        if scan_processes {
+            last_process_scan = Instant::now();
+            if !discovery::is_unity_editor_running_for_project(project) {
+                return Ok(EditorSettleOutcome {
+                    status: EditorSettleStatus::EditorNotRunning,
+                });
+            }
         }
 
         let mut editor_is_busy = true;
@@ -272,10 +291,12 @@ pub async fn wait_for_editor_settle(
             stable_since = None;
         }
 
-        if let Ok(newly_handled) = discovery::handle_unity_startup_dialogs(project, dialog_policy) {
-            for handled in newly_handled {
-                if !handled_dialogs.contains(&handled) {
-                    handled_dialogs.push(handled);
+        if scan_processes {
+            if let Ok(newly_handled) = discovery::handle_unity_startup_dialogs(project, dialog_policy) {
+                for handled in newly_handled {
+                    if !handled_dialogs.contains(&handled) {
+                        handled_dialogs.push(handled);
+                    }
                 }
             }
         }
@@ -286,6 +307,6 @@ pub async fn wait_for_editor_settle(
             last_nudge = Instant::now();
         }
 
-        tokio::time::sleep(poll_interval).await;
+        tokio::time::sleep(SETTLE_POLL).await;
     }
 }
