@@ -17,6 +17,12 @@ const SETTLE_POLL: Duration = Duration::from_millis(100);
 /// Unlike a bridge look this reads every process's command line, so it keeps the old cadence.
 const BRIDGE_PROCESS_SCAN: Duration = Duration::from_secs(2);
 const SETTLE_PROCESS_SCAN: Duration = Duration::from_millis(500);
+/// How long a bridge that reports its own compile state must answer "responsive, not compiling"
+/// before a restart-optional wait concludes that no reload is coming. Such a bridge (0.6.3+)
+/// flags a requested compile from the moment of the request until Unity picks it up, so once it
+/// says "not compiling" from a pumping main thread there is nothing left to wait out. Bridges
+/// without that flag keep the long window below.
+const QUICK_STABLE_AFTER: Duration = Duration::from_secs(1);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WaitMode {
@@ -81,6 +87,8 @@ pub async fn wait_for_bridge(
     let mut last_nudge = start;
     let mut last_process_scan = start;
     let mut handled_dialogs = Vec::new();
+    // When the same bridge instance first answered from a responsive, non-compiling main thread.
+    let mut stable_since: Option<Instant> = None;
 
     tokio::time::sleep(BRIDGE_POLL).await;
 
@@ -118,7 +126,8 @@ pub async fn wait_for_bridge(
                         .unwrap_or(false);
                     if handshake.is_ok() && !responsive {
                         // Keep polling; the editor is importing or compiling behind a live bridge.
-                    } else if handshake.is_ok() {
+                        stable_since = None;
+                    } else if let Ok(handshake) = &handshake {
                         let token_changed = previous_token
                             .map(|token| lock.token != token)
                             .unwrap_or(true);
@@ -128,10 +137,18 @@ pub async fn wait_for_bridge(
                             WaitMode::RestartOptional => {
                                 if token_changed || bridge_went_down {
                                     Some(WaitStatus::Restarted)
-                                } else if start.elapsed() >= stable_after {
-                                    Some(WaitStatus::Stable)
                                 } else {
-                                    None
+                                    let since = *stable_since.get_or_insert_with(Instant::now);
+                                    let needed = if handshake.get("compiling").is_some() {
+                                        QUICK_STABLE_AFTER
+                                    } else {
+                                        stable_after
+                                    };
+                                    if since.elapsed() >= needed {
+                                        Some(WaitStatus::Stable)
+                                    } else {
+                                        None
+                                    }
                                 }
                             }
                         };
