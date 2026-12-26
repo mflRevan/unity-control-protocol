@@ -1,5 +1,57 @@
 # Changelog
 
+## [0.7.2] - 2026-12-26
+
+Latency release: six contributed `perf` changes plus one follow-up cut the idle time the CLI
+spends waiting on an editor that is already done, and Unity 6000.7 joins the compatibility
+matrix. Measured on Windows 11 against `ucp-dev` on Unity 6000.4.0f1, release builds:
+
+| | 0.7.1 | 0.7.2 |
+|---|---|---|
+| `open` on an editor that is already running | 8.5 s | 0.1 s |
+| first command after a no-op `asset refresh` | 8.3 s | 1.4 s |
+| `compile` with a script error | 9.7 s | 2.6 s |
+| `compile` that succeeds | 7.5 s | 5.2 s |
+| `object create` (mutation settle) | 1.5 s | 1.2 s |
+| `run-tests --mode edit`, one small fixture | 8.5 s | 1.3 s |
+| `ucp --version` from a global npm install | 168 ms (`ucp.cmd`) | 88 ms |
+
+### Added
+
+- Unity 6000.7 is a release-validated slot: the compatibility matrix, `validate-release.ps1`,
+  and the docs now cover 6000.0 through 6000.7. Hot reload finds 6000.7's bundled compiler
+  (the SDK layout introduced with 6000.6) without changes.
+
+### Changed
+
+- `ucp open` returns at once when the editor is already running and its bridge answers from a
+  responsive, non-compiling main thread (`--json` then reports `"bridge": "available"`).
+  ([#6](https://github.com/mflRevan/unity-control-protocol/pull/6))
+- `run-tests` watches the bridge for one second after an edit-mode run and only waits for a
+  domain reload when one actually starts; play-mode runs still wait.
+  ([#7](https://github.com/mflRevan/unity-control-protocol/pull/7))
+- The lifecycle waits poll the bridge every 250 ms and the settle check every 100 ms, while
+  process-list scans and startup-dialog handling keep their 2 s / 500 ms cadence.
+  ([#8](https://github.com/mflRevan/unity-control-protocol/pull/8))
+- A global npm install points the `ucp` launcher straight at the native binary after download,
+  so a call no longer starts Node first; local, pnpm, and yarn installs keep the Node launcher.
+  ([#9](https://github.com/mflRevan/unity-control-protocol/pull/9))
+- The bridge stops reporting "compiling" for a requested compile that Unity found nothing to
+  compile for once the editor has pumped ten updates over at least one second, instead of
+  holding the flag for the full 10 s grace.
+  ([#10](https://github.com/mflRevan/unity-control-protocol/pull/10))
+- `compile` races the bridge's diagnostics against the restart wait and reports a failed compile
+  as soon as Unity has the errors and the editor is idle; a failed compile no longer prints the
+  console summary after the compiler errors.
+  ([#11](https://github.com/mflRevan/unity-control-protocol/pull/11))
+- A restart-optional bridge wait ends one second after the bridge reports a settled,
+  non-compiling main thread when the bridge is 0.6.3 or newer; the 8 s window now applies only
+  to bridges that cannot report their compile state. This is what turns the no-op refresh case
+  from 8.3 s into 1.4 s in a real (unfocused) editor, where the per-update heuristic alone
+  still took the whole grace.
+
+Thanks to quentinleon for the six measured perf PRs.
+
 ## [0.7.1] - 2026-10-13
 
 Token efficiency release: every command's default output was measured on a real project

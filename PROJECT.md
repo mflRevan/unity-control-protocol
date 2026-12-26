@@ -362,7 +362,16 @@ ucp run-tests --mode edit                                            # bridge ed
 
 then tag and push. The GitHub Release workflow builds the four binaries, publishes npm, and
 runs its own validate job; `gh run watch` confirms it. 0.7.1 (output trimming only) shipped on
-the short path; 0.7.0 (hot reload, focus guard, lifecycle) needed the full one.
+the short path; 0.7.0 (hot reload, focus guard, lifecycle) and 0.7.2 (bridge compile-grace
+change, lifecycle waits, a new Unity slot) needed the full one.
+
+Adding a Unity slot: install the editor with the standalone Unity CLI
+(`%LOCALAPPDATA%\Unity\bin\unity.exe install <version> -y --accept-eula --no-cm`; the Hub's
+`-- --headless` commands are gone in Hub 4), add the slot to the defaults in
+`unity-version-matrix.ps1` and `validate-release.ps1`, run that slot alone first
+(`-RequestedSlots @('<slot>') -Run`) to catch manifest pins and module differences, then the
+full matrix. `Update-ManifestForUnityVersion` reads the editor's own built-in package list, so
+a new minor usually needs no rule of its own.
 
 #### Unity Compatibility Matrix (`scripts/unity-version-matrix.ps1`)
 
