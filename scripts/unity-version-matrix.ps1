@@ -224,20 +224,33 @@ function Resolve-RequestedSlot {
     }
 }
 
+# A newer editor rewrites both files when it opens an older project (Unity 6000.7 upgrades the
+# package pins to its unified versions and bumps ProjectVersion.txt), so both are backed up per
+# slot and restored once the editor is closed.
 function Backup-ManifestJson {
     param([string]$ProjectPath)
-    $src = Join-Path $ProjectPath "Packages\manifest.json"
-    $dst = Join-Path $ProjectPath "Packages\manifest.json.matrix-backup"
-    if (Test-Path $src) { Copy-Item $src $dst -Force }
+    foreach ($pair in @(
+        @{ Src = "Packages\manifest.json"; Bak = "Packages\manifest.json.matrix-backup" },
+        @{ Src = "ProjectSettings\ProjectVersion.txt"; Bak = "ProjectSettings\ProjectVersion.txt.matrix-backup" }
+    )) {
+        $src = Join-Path $ProjectPath $pair.Src
+        $dst = Join-Path $ProjectPath $pair.Bak
+        if (Test-Path $src) { Copy-Item $src $dst -Force }
+    }
 }
 
 function Restore-ManifestJson {
     param([string]$ProjectPath)
-    $bak = Join-Path $ProjectPath "Packages\manifest.json.matrix-backup"
-    $dst = Join-Path $ProjectPath "Packages\manifest.json"
-    if (Test-Path $bak) {
-        Copy-Item $bak $dst -Force
-        Remove-Item $bak -Force
+    foreach ($pair in @(
+        @{ Src = "Packages\manifest.json"; Bak = "Packages\manifest.json.matrix-backup" },
+        @{ Src = "ProjectSettings\ProjectVersion.txt"; Bak = "ProjectSettings\ProjectVersion.txt.matrix-backup" }
+    )) {
+        $bak = Join-Path $ProjectPath $pair.Bak
+        $dst = Join-Path $ProjectPath $pair.Src
+        if (Test-Path $bak) {
+            Copy-Item $bak $dst -Force
+            Remove-Item $bak -Force
+        }
     }
 }
 
@@ -384,7 +397,7 @@ function Close-UnityProjectEditor {
     )
 
     Write-Host "==> Closing Unity editor for $ProjectPath" -ForegroundColor Cyan
-    & cargo run --quiet --manifest-path (Join-Path $repoRoot "cli/Cargo.toml") -- --project $ProjectPath --timeout 30 editor close --force | Out-Host
+    & cargo run --quiet --manifest-path (Join-Path $repoRoot "cli/Cargo.toml") -- --project $ProjectPath --timeout 60 editor close --force --discard-changes | Out-Host
 }
 
 function Invoke-EditModeTests {

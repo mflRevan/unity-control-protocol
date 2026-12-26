@@ -192,7 +192,7 @@ function Write-QaSummary {
 
 function Close-UnityEditorNow {
 	try {
-		$close = Invoke-UcpJson -UcpArgs @('editor', 'close', '--force') -AllowFailure
+		$close = Invoke-UcpJson -UcpArgs @('editor', 'close', '--force', '--discard-changes') -AllowFailure
 		$detail = if ($close.Raw) { $close.Raw } else { 'requested force close' }
 		Add-Result -Name 'post-failure-close-force' -Passed:$true -Detail $detail
 	}
@@ -329,7 +329,7 @@ if (-not (Test-Path (Join-Path $Project 'ProjectSettings/ProjectSettings.asset')
 $existingEmbeddedBridge = Test-Path (Join-Path $Project 'Packages/com.ucp.bridge/package.json')
 
 if (-not $SkipInstall) {
-	Run-Step -Name 'preflight-close-force' -UcpArgs @('editor', 'close', '--force') -AllowFailure -Assert {
+	Run-Step -Name 'preflight-close-force' -UcpArgs @('editor', 'close', '--force', '--discard-changes') -AllowFailure -Assert {
 		param($r)
 		[pscustomobject]@{ Passed = $true; Detail = if ($r.Raw) { $r.Raw } else { 'no-op' } }
 	} | Out-Null
