@@ -467,18 +467,21 @@ fn dialog_button_label(
             config::StartupDialogPolicy::Cancel => Some(&["quit", "cancel", "close", "no"]),
             config::StartupDialogPolicy::SafeMode | config::StartupDialogPolicy::Manual => None,
         }
-    } else if normalized_title.contains("scenebackupdetected") {
+    } else if normalized_title.contains("scenebackupdetected")
+        || normalized_title.contains("recoveringscenebackups")
+    {
         // "Scene backups from a previous Editor session have been detected ... keep these
-        // scene backups in Assets/_Recovery/?" [Keep Backups | Delete], after an editor that did
-        // not close cleanly (a force-kill, a crash). Keeping is the reversible answer: the
+        // scene backups in Assets/_Recovery/?" [Keep Backups | Delete] (6000.7), or "Recovering
+        // Scene Backups" [Yes | No] on 6000.0-6000.6, after an editor that did not close cleanly
+        // (a force-kill, a crash). Keeping is the reversible answer: the
         // backups become ordinary assets the human can inspect or delete. `ignore` means "do not
         // recover", so it deletes them, which is what a throwaway QA project wants.
         match policy {
             config::StartupDialogPolicy::Auto
             | config::StartupDialogPolicy::Recover
             | config::StartupDialogPolicy::SafeMode
-            | config::StartupDialogPolicy::Cancel => Some(&["keepbackups", "keep"]),
-            config::StartupDialogPolicy::Ignore => Some(&["delete"]),
+            | config::StartupDialogPolicy::Cancel => Some(&["keepbackups", "keep", "yes"]),
+            config::StartupDialogPolicy::Ignore => Some(&["delete", "no"]),
             config::StartupDialogPolicy::Manual => None,
         }
     } else if normalized_title.contains("scriptupdatingconsent")
@@ -1320,6 +1323,18 @@ mod tests {
         assert_eq!(
             known_dialog_button_label("Scene Backup Detected", &buttons, StartupDialogPolicy::Manual),
             None
+        );
+        // The older wording of the same prompt (6000.0-6000.6).
+        let yes_no = labels(&["Yes", "No"]);
+        assert_eq!(
+            known_dialog_button_label("Recovering Scene Backups", &yes_no, StartupDialogPolicy::Auto)
+                .as_deref(),
+            Some("Yes")
+        );
+        assert_eq!(
+            known_dialog_button_label("Recovering Scene Backups", &yes_no, StartupDialogPolicy::Ignore)
+                .as_deref(),
+            Some("No")
         );
     }
 

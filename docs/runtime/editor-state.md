@@ -87,7 +87,7 @@ Dialogs seen in practice, with the answer that keeps an unattended editor useful
 | `Project Downgrade Required` | Continue / Quit | Continue |
 | `Opening file failed` (asset database lost its `Library/` underneath the editor) | Try Again / Force Quit / Cancel | none; the editor is unrecoverable, `ucp editor dialog --answer "Force Quit"` and reopen |
 | `Fatal Error!` (follows Force Quit and crashes) | Quit | none; press Quit, the process exits |
-| `Scene Backup Detected` (the previous session did not close cleanly) | Keep Backups / Delete | Keep Backups (`auto`, `recover`, `cancel`), Delete (`ignore`) |
+| `Scene Backup Detected` (6000.7) / `Recovering Scene Backups` (earlier; the previous session did not close cleanly) | Keep Backups / Delete, or Yes / No | Keep Backups (`auto`, `recover`, `cancel`), Delete (`ignore`) |
 | `Script Updating Consent` (API updater) | Yes for these and later / No / Yes just these | Yes, just these (`auto`, `recover`), No (`ignore`, `cancel`) |
 | `Missing Default Layout` / `Failed to load window layout` | Load Default Layout / Quit / Revert Factory Settings | Load Default Layout (`auto`, `ignore`, `recover`), Quit (`cancel`) |
 | `Editor Restart Required` (Burst, graphics API changes) and any prompt offering Restart Now / Restart Later or Restart Editor / Not Now | Restart Now / Restart Later | Restart Later (`auto`, `ignore`, `cancel`), Restart Now (`recover`) |
