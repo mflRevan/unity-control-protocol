@@ -467,9 +467,91 @@ fn dialog_button_label(
             config::StartupDialogPolicy::Cancel => Some(&["quit", "cancel", "close", "no"]),
             config::StartupDialogPolicy::SafeMode | config::StartupDialogPolicy::Manual => None,
         }
+    } else if normalized_title.contains("scenebackupdetected") {
+        // "Scene backups from a previous Editor session have been detected ... keep these
+        // scene backups in Assets/_Recovery/?" [Keep Backups | Delete], after an editor that did
+        // not close cleanly (a force-kill, a crash). Keeping is the reversible answer: the
+        // backups become ordinary assets the human can inspect or delete. `ignore` means "do not
+        // recover", so it deletes them, which is what a throwaway QA project wants.
+        match policy {
+            config::StartupDialogPolicy::Auto
+            | config::StartupDialogPolicy::Recover
+            | config::StartupDialogPolicy::SafeMode
+            | config::StartupDialogPolicy::Cancel => Some(&["keepbackups", "keep"]),
+            config::StartupDialogPolicy::Ignore => Some(&["delete"]),
+            config::StartupDialogPolicy::Manual => None,
+        }
+    } else if normalized_title.contains("scriptupdatingconsent")
+        || normalized_title.contains("apiupdaterequired")
+    {
+        // The API updater asks before rewriting obsolete API calls in the project's scripts
+        // [Yes, for these and later | No | Yes, just these]. Updating just this batch keeps the
+        // project compiling without granting blanket consent; `ignore`/`cancel` decline, which
+        // usually leaves compile errors and the Safe Mode prompt behind.
+        match policy {
+            config::StartupDialogPolicy::Auto
+            | config::StartupDialogPolicy::Recover
+            | config::StartupDialogPolicy::SafeMode => {
+                Some(&["yesjustthese", "goahead", "yes", "ok"])
+            }
+            config::StartupDialogPolicy::Ignore | config::StartupDialogPolicy::Cancel => {
+                Some(&["no", "nothanks", "cancel"])
+            }
+            config::StartupDialogPolicy::Manual => None,
+        }
+    } else if normalized_title.contains("windowlayout")
+        || normalized_title.contains("defaultlayout")
+    {
+        // "Missing Default Layout" / "Failed to load window layout" [Load Default Layout |
+        // Quit | Revert Factory Settings]: a broken layout file must not cost the session.
+        match policy {
+            config::StartupDialogPolicy::Cancel => Some(&["quit", "cancel"]),
+            config::StartupDialogPolicy::Manual => None,
+            _ => Some(&["loaddefaultlayout", "revertfactorysettings", "ok", "continue"]),
+        }
+    } else if normalized_title.contains("restartrequired")
+        || normalized_title.contains("restartunityeditor")
+        || normalized_title.contains("restarteditor")
+    {
+        // Burst ("Editor Restart Required"), graphics API changes, and similar prompts offer
+        // [Restart Now | Restart Later] or [Restart Editor | Not Now]. A restart would drop the
+        // bridge mid-command, so every policy but `recover` postpones it.
+        match policy {
+            config::StartupDialogPolicy::Recover => {
+                Some(&["restartnow", "restarteditor", "restart", "yes"])
+            }
+            config::StartupDialogPolicy::Manual => None,
+            _ => Some(&["restartlater", "notnow", "later", "no", "cancel"]),
+        }
     } else {
         None
     };
+
+    // Some prompts carry a generic title ("Warning") and are only recognisable by their
+    // buttons: the Input System package's "enable the native backend and restart?" prompt
+    // [Enable & Restart | Don't Enable], and restart prompts from other packages.
+    let title_preferences: Option<&[&str]> = title_preferences.or_else(|| {
+        let has = |wanted: &str| {
+            labels
+                .iter()
+                .any(|label| normalize_dialog_label(label).contains(wanted))
+        };
+        if has("dontenable") || has("enablerestart") {
+            match policy {
+                config::StartupDialogPolicy::Recover => Some(&["enablerestart", "enable"]),
+                config::StartupDialogPolicy::Manual => None,
+                _ => Some(&["dontenable", "no", "later"]),
+            }
+        } else if has("restartlater") || has("restartnow") || has("notnow") {
+            match policy {
+                config::StartupDialogPolicy::Recover => Some(&["restartnow", "restarteditor"]),
+                config::StartupDialogPolicy::Manual => None,
+                _ => Some(&["restartlater", "notnow", "later"]),
+            }
+        } else {
+            None
+        }
+    });
 
     let normalized: Vec<(String, &String)> = labels
         .iter()
@@ -1210,6 +1292,102 @@ mod tests {
                 &["Cancel".to_string()],
                 StartupDialogPolicy::Ignore
             ),
+            None
+        );
+    }
+
+    #[test]
+    fn scene_backup_dialog_keeps_backups_unless_ignoring() {
+        use super::known_dialog_button_label;
+        let buttons = labels(&["Keep Backups", "Delete"]);
+        for policy in [
+            StartupDialogPolicy::Auto,
+            StartupDialogPolicy::Recover,
+            StartupDialogPolicy::Cancel,
+            StartupDialogPolicy::SafeMode,
+        ] {
+            assert_eq!(
+                known_dialog_button_label("Scene Backup Detected", &buttons, policy).as_deref(),
+                Some("Keep Backups"),
+                "{policy}"
+            );
+        }
+        assert_eq!(
+            known_dialog_button_label("Scene Backup Detected", &buttons, StartupDialogPolicy::Ignore)
+                .as_deref(),
+            Some("Delete")
+        );
+        assert_eq!(
+            known_dialog_button_label("Scene Backup Detected", &buttons, StartupDialogPolicy::Manual),
+            None
+        );
+    }
+
+    #[test]
+    fn api_updater_consent_updates_just_this_batch_or_declines() {
+        use super::known_dialog_button_label;
+        let buttons = labels(&["Yes, for these and later", "No", "Yes, just these"]);
+        assert_eq!(
+            known_dialog_button_label("Script Updating Consent", &buttons, StartupDialogPolicy::Auto)
+                .as_deref(),
+            Some("Yes, just these")
+        );
+        assert_eq!(
+            known_dialog_button_label("Script Updating Consent", &buttons, StartupDialogPolicy::Ignore)
+                .as_deref(),
+            Some("No")
+        );
+        let older = labels(&["I Made a Backup. Go Ahead!", "No Thanks"]);
+        assert_eq!(
+            known_dialog_button_label("API Update Required", &older, StartupDialogPolicy::Auto)
+                .as_deref(),
+            Some("I Made a Backup. Go Ahead!")
+        );
+    }
+
+    #[test]
+    fn layout_and_restart_prompts_keep_the_session_alive() {
+        use super::known_dialog_button_label;
+        let layout = labels(&["Load Default Layout", "Quit", "Revert Factory Settings"]);
+        assert_eq!(
+            known_dialog_button_label("Missing Default Layout", &layout, StartupDialogPolicy::Auto)
+                .as_deref(),
+            Some("Load Default Layout")
+        );
+        assert_eq!(
+            known_dialog_button_label("Missing Default Layout", &layout, StartupDialogPolicy::Cancel)
+                .as_deref(),
+            Some("Quit")
+        );
+        let burst = labels(&["Restart Now", "Restart Later"]);
+        assert_eq!(
+            known_dialog_button_label("Editor Restart Required", &burst, StartupDialogPolicy::Auto)
+                .as_deref(),
+            Some("Restart Later")
+        );
+        assert_eq!(
+            known_dialog_button_label("Editor Restart Required", &burst, StartupDialogPolicy::Recover)
+                .as_deref(),
+            Some("Restart Now")
+        );
+        // Generic title, recognised by its buttons.
+        let graphics = labels(&["Restart Editor", "Not Now"]);
+        assert_eq!(
+            known_dialog_button_label("Warning", &graphics, StartupDialogPolicy::Ignore).as_deref(),
+            Some("Not Now")
+        );
+        let input_system = labels(&["Enable & Restart", "Don't Enable"]);
+        assert_eq!(
+            known_dialog_button_label("Warning", &input_system, StartupDialogPolicy::Auto).as_deref(),
+            Some("Don't Enable")
+        );
+        assert_eq!(
+            known_dialog_button_label("Warning", &input_system, StartupDialogPolicy::Recover)
+                .as_deref(),
+            Some("Enable & Restart")
+        );
+        assert_eq!(
+            known_dialog_button_label("Warning", &input_system, StartupDialogPolicy::Manual),
             None
         );
     }

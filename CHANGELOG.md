@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.7.3] - 2027-01-01
+
+### Fixed
+
+- The dialog policy now answers five more of Unity's startup prompts instead of failing fast on
+  them: `Scene Backup Detected` (Keep Backups; `ignore` deletes them), `Script Updating
+  Consent` (Yes, just these; `ignore`/`cancel` decline), `Missing Default Layout` / `Failed to
+  load window layout` (Load Default Layout), `Editor Restart Required` and any Restart Now /
+  Restart Later or Restart Editor / Not Now prompt (Restart Later unless `recover`), and the
+  Input System "enable the native backend and restart?" prompt (Don't Enable unless `recover`).
+  Prompts with a generic title are recognised by their buttons. `manual` still leaves every
+  dialog alone, and a script's own `DisplayDialog` is still named rather than answered.
+
 ## [0.7.2] - 2026-12-26
 
 Latency release: six contributed `perf` changes plus one follow-up cut the idle time the CLI
