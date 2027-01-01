@@ -12,6 +12,9 @@
   Input System "enable the native backend and restart?" prompt (Don't Enable unless `recover`).
   Prompts with a generic title are recognised by their buttons. `manual` still leaves every
   dialog alone, and a script's own `DisplayDialog` is still named rather than answered.
+- `ucp open | ...` pipelines returned only when the editor exited, a regression in 0.7.2: the
+  detached launcher let the editor inherit ucp's own pipe handles again. They are cleared before
+  the launcher starts, as they were before 0.7.2 for the direct launch.
 
 ## [0.7.2] - 2026-12-26
 

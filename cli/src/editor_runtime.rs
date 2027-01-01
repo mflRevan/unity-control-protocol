@@ -348,6 +348,10 @@ fn launch_detached(program: &Path, args: &[std::ffi::OsString]) -> anyhow::Resul
         use std::os::windows::process::CommandExt;
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         command.creation_flags(CREATE_NO_WINDOW);
+        // Our own stdin/stdout/stderr must not be inheritable either: the intermediary would
+        // carry a copy of them (a `ucp open | tail` pipe, for one) into the editor, which then
+        // holds the pipe open for its whole life and the pipeline never sees end-of-file.
+        stop_inheriting_std_handles();
     }
     let output = command.output()?;
     if !output.status.success() {
